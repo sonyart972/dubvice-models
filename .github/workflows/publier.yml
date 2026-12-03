@@ -1,0 +1,35 @@
+name: Publier fr6-1
+on:
+  push:
+    branches: [apport-fr6-1]
+permissions:
+  contents: write
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rassembler et verifier
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, sys
+          os.makedirs("out")
+          m = json.load(open("parts/modele-rapide.json"))
+          noms = {}
+          for n in sorted(os.listdir("parts")):
+              noms.setdefault(n.split(".morceau")[0], []).append(n)
+          for nom, morceaux in noms.items():
+              with open("out/" + nom, "wb") as s:
+                  for x in morceaux: s.write(open("parts/" + x, "rb").read())
+          mauvais = 0
+          for f in m["fichiers"]:
+              b = open("out/" + f["nom"], "rb").read()
+              if len(b) != f["taille"] or hashlib.sha256(b).hexdigest() != f["sha256"]:
+                  print("MAUVAIS", f["nom"]); mauvais += 1
+          print(len(m["fichiers"]), "fichiers, mauvais :", mauvais)
+          sys.exit(1 if mauvais else 0)
+          PY
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create fr6-1 --repo "$GITHUB_REPOSITORY" --target main --title "fr6-1" --notes-file out/ATTRIBUTION.md out/*
